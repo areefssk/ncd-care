@@ -103,7 +103,10 @@ export const api = {
     let result;
     if (f.Disease === 'HT') result = classifyHT(p.sbp, p.dbp).status; else result = classifyDM(p.glucoseValue, p.glucoseType === 'FBS');
     f.FollowUp_Status = 'COMPLETED'; f.Display_Status = 'ดำเนินการแล้ว';
-    return { followUpId: f.FollowUp_ID, disease: f.Disease, followUpStatus: 'COMPLETED', result, clinicalRulePending: true };
+    const urgent = f.Disease === 'HT' && !!classifyHT(p.sbp, p.dbp).urgent, round = Number(f.FollowUp_Round || 1);
+    const next = urgent ? { type: 'REFERRAL', message: 'สร้างรายการส่งต่อเร่งด่วนแล้ว ให้ประสานเจ้าหน้าที่ทันที' } : result === 'SUSPECTED' ? { type: 'REFERRAL', message: 'สร้างรายการส่งต่อเพื่อยืนยันการวินิจฉัยแล้ว' }
+      : result === 'RISK' ? { type: 'NEXT_ROUND', round: round + 1, dueDate: new Date(Date.now() + 28 * 864e5).toISOString(), message: 'นัดวัดซ้ำรอบที่ ' + (round + 1) + ' ภายใน 28 วัน' } : { type: 'NORMAL', message: 'กลับเป็นปกติ จบการติดตามโรคนี้' };
+    return { followUpId: f.FollowUp_ID, disease: f.Disease, followUpStatus: 'COMPLETED', result, urgent, next, clinicalRulePending: true };
   },
   async saveReferral(p) {
     await wait(600);
