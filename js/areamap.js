@@ -9,15 +9,17 @@ const rm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sum = o => Object.values(o || {}).reduce((n, v) => n + (+v || 0), 0);
 const abn = a => (a.ht ? a.ht.risk + a.ht.suspected + a.ht.urgent : 0), dab = a => (a.dm ? a.dm.risk + a.dm.suspected : 0);
+const grpRisk = a => (a.people ? (a.people.risk || 0) + (a.people.suspected || 0) + (a.people.urgent || 0) : abn(a));
 const METRICS = {
-  cov: { n: 'ความครอบคลุม', v: a => a.coverage / 100, f: v => Math.round(v * 100) + '%', fixed: 1, pal: ['#e4f4ea', '#0b7a57'] },
+  risk: { n: 'กลุ่มเสี่ยง+สงสัย', v: a => (a.screened ? grpRisk(a) / a.screened : 0), f: v => Math.round(v * 100) + '%', pal: ['#fff4dc', '#b45309'] },
+  done: { n: 'ติดตามแล้ว', v: a => (a.followTotal ? (a.followDone || 0) / a.followTotal : 0), f: v => Math.round(v * 100) + '%', fixed: 1, pal: ['#e4f4ea', '#0b7a57'] },
   ht: { n: 'ความดันผิดปกติ', v: a => (a.screened ? abn(a) / a.screened : 0), f: v => Math.round(v * 100) + '%', pal: ['#fff1d6', '#c2410c'], risk: 1 },
   dm: { n: 'เบาหวานผิดปกติ', v: a => (a.screened ? dab(a) / a.screened : 0), f: v => Math.round(v * 100) + '%', pal: ['#efe9ff', '#6d28d9'], risk: 1 },
   fu: { n: 'งานติดตามค้าง', v: a => a.followOpen || 0, f: v => v + ' ราย', pal: ['#fde8dc', '#b91c1c'], risk: 1 }
 };
 const mix = (a, b, t) => { const p = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)), A = p(a), B = p(b); return '#' + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, '0')).join(''); };
 const cssEsc = s => (window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
-const MS = { metric: 'cov', view: 'svg', sel: null };   // จำสถานะไว้ตอนวาดหน้าใหม่
+const MS = { metric: 'risk', view: 'svg', sel: null };   // จำสถานะไว้ตอนวาดหน้าใหม่
 
 let leafP = null;
 function loadLeaflet() {
@@ -27,11 +29,11 @@ function loadLeaflet() {
   return (leafP = new Promise((ok, no) => document.head.append(h('script', { src: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', onload: () => ok(window.L), onerror: () => { leafP = null; no(new Error('โหลดแผนที่จริงไม่ได้ (ต้องต่ออินเทอร์เน็ต)')); } }))));
 }
 
-export function areaMap({ areas, labelOf, title = 'ความครอบคลุมรายพื้นที่', sub = 'กดที่หมู่เพื่อดูรายละเอียด · เปลี่ยนตัวชี้วัดได้' }) {
+export function areaMap({ areas, labelOf, title = 'กลุ่มเสี่ยงรายหมู่', sub = 'กดที่หมู่เพื่อดูรายละเอียด · เปลี่ยนตัวชี้วัดได้' }) {
   const rows = (areas || []).filter(a => GEO[a.areaId]);
   if (!rows.length) return null;
   const by = Object.fromEntries(rows.map(a => [a.areaId, a])), risk = rows.some(a => a.ht && a.dm);
-  if (!risk && MS.metric !== 'cov') MS.metric = 'cov';
+  if (!METRICS[MS.metric] || (!risk && METRICS[MS.metric].risk)) MS.metric = 'risk';
   if (!MS.sel || !by[MS.sel]) MS.sel = rows.slice().sort((a, b) => (b.ht?.urgent || 0) - (a.ht?.urgent || 0) || b.target - a.target)[0].areaId;
   const lbl = id => labelOf(id) || id, tamb = id => (id.startsWith('SAKO') ? 1 : 2), short = id => lbl(id).replace(/^ต\.\S+\s*/, '');
   const scale = m => { const M = METRICS[m]; if (M.fixed) return 1; return Math.max(m === 'fu' ? 1 : 0.05, ...rows.map(a => M.v(a))); };
@@ -117,12 +119,14 @@ export function areaMap({ areas, labelOf, title = 'ความครอบค�
     const ring = h('div', { class: 'am-ring' });
     ring.innerHTML = '<svg viewBox="0 0 80 80"><circle class="tr" cx="40" cy="40" r="33"/><circle class="pg" cx="40" cy="40" r="33" pathLength="100"/></svg><b>0%</b>';
     const pg = ring.querySelector('.pg'); pg.style.strokeDasharray = '100'; pg.style.strokeDashoffset = '100';
-    requestAnimationFrame(() => requestAnimationFrame(() => { pg.style.strokeDashoffset = String(100 - Math.min(100, a.coverage)); })); countUp(ring.querySelector('b'), a.coverage, { decimals: 1, suffix: '%' });
+    const dp100 = a.followTotal ? Math.round((a.followDone || 0) / a.followTotal * 1000) / 10 : 0, g = a.people || {};
+    requestAnimationFrame(() => requestAnimationFrame(() => { pg.style.strokeDashoffset = String(100 - Math.min(100, dp100)); })); countUp(ring.querySelector('b'), dp100, { decimals: 1, suffix: '%' });
+    const gp = [['ปกติ', g.normal || 0, 'var(--ok,#1b8f5f)'], ['เสี่ยง', g.risk || 0, 'var(--risk,#d99a1e)'], ['สงสัย', g.suspected || 0, 'var(--sus,#d4560f)'], ['เร่งด่วน', g.urgent || 0, 'var(--urg,#c62828)']];
     panel.className = 'am-panel' + (anim ? ' swap' : '');
     panel.replaceChildren(
-      h('div', { class: 'am-ph' }, h('div', {}, h('h4', {}, lbl(a.areaId)), h('small', {}, `${a.areaId} · ${GEO[a.areaId].km2} ตร.กม.`)), alerts(a) ? h('span', { class: 'am-badge' }, icon('alert'), 'ต้องติดตาม') : null),
-      h('div', { class: 'am-pr' }, ring, h('div', {}, h('div', { class: 'am-line' }, num(scr), h('span', {}, ` / ${fmt.n(a.target)} คน`)), h('small', {}, `คัดกรองแล้ว · เหลือ ${fmt.n(Math.max(0, a.target - scr))} คน`))),
-      risk ? h('div', { class: 'am-sec' }, h('b', {}, 'ผลความดัน (HT)'), stack(hp, sum(ht)), leg(hp), h('b', {}, 'ผลเบาหวาน (DM)'), stack(dp, sum(dm)), leg(dp)) : h('p', { class: 'muted small' }, 'ต้องอัปเดต Backend เพื่อดูผล HT/DM รายหมู่'),
+      h('div', { class: 'am-ph' }, h('div', {}, h('h4', {}, lbl(a.areaId)), h('small', {}, `${a.areaId} · ${GEO[a.areaId].km2} ตร.กม. · คัดกรอง ${fmt.n(scr)} คน`)), alerts(a) ? h('span', { class: 'am-badge' }, icon('alert'), 'ต้องติดตาม') : null),
+      h('div', { class: 'am-pr' }, ring, h('div', {}, h('div', { class: 'am-line' }, num(a.followDone || 0), h('span', {}, ` / ${fmt.n(a.followTotal || 0)} งาน`)), h('small', {}, `ติดตามแล้ว · ค้าง ${fmt.n(a.followOpen || 0)} งาน`))),
+      risk ? h('div', { class: 'am-sec' }, h('b', {}, 'กลุ่มรายคน (ผลที่หนักที่สุดของ HT/DM)'), stack(gp, sum(gp.reduce((o, x) => (o[x[0]] = x[1], o), {}))), leg(gp), h('b', {}, 'ผลความดัน (HT)'), stack(hp, sum(ht)), leg(hp), h('b', {}, 'ผลเบาหวาน (DM)'), stack(dp, sum(dm)), leg(dp)) : h('p', { class: 'muted small' }, 'ต้องอัปเดต Backend เพื่อดูผล HT/DM รายหมู่'),
       h('div', { class: 'am-kp' }, h('div', {}, num(a.followOpen || 0), h('span', {}, 'ติดตามค้าง')), h('div', { class: (a.followLate ? 'bad' : '') }, num(a.followLate || 0), h('span', {}, 'เกินกำหนด')), h('div', { class: (a.referralOpen ? 'bad' : '') }, num(a.referralOpen || 0), h('span', {}, 'ส่งต่อเปิดอยู่'))),
       h('a', { class: 'btn am-go', href: '#/admin/area/' + encodeURIComponent(a.areaId) }, 'ดูรายละเอียดหมู่นี้ ', icon('chevron')));
   }
