@@ -187,9 +187,9 @@ function buildWork(root, f) {
     try {
       const body = { followUpId: f.FollowUp_ID, ...(ht ? { sbp: Number(sbp.value), dbp: Number(dbp.value) } : { glucoseType: gType, glucoseValue: Number(glu.value) }) };
       const r = await api.saveFollowUp(body); invalidate('follow');
-      const lv = fromServer(r.result);
+      const lv = fromServer(r.result, { urgent: !!r.urgent });
       const sh = openSheet({
-        body: h('div', { class: 'sheet-body center' }, h('div', { class: 'ok-badge' }, okSvg()), h('h2', {}, 'บันทึกผลติดตามแล้ว'), h('div', { class: 'result r-' + LEVELS[lv].tone, style: { textAlign: 'left' } }, h('div', { class: 'sw' }, LEVELS[lv].label), h('div', {}, h('b', {}, 'ผลครั้งนี้: ' + LEVELS[lv].label), h('span', {}, MSG[lv]))), lv === 'risk' || lv === 'suspected' || lv === 'urgent' ? h('p', { class: 'small muted' }, 'โปรดแจ้งเจ้าหน้าที่เพื่อพิจารณาขั้นตอนต่อไป') : null),
+        body: h('div', { class: 'sheet-body center' }, h('div', { class: 'ok-badge' }, okSvg()), h('h2', {}, 'บันทึกผลติดตามแล้ว'), h('div', { class: 'result r-' + LEVELS[lv].tone, style: { textAlign: 'left' } }, h('div', { class: 'sw' }, LEVELS[lv].label), h('div', {}, h('b', {}, 'ผลครั้งนี้: ' + LEVELS[lv].label), h('span', {}, MSG[lv]))), r.next?.message ? h('p', { class: 'small', style: { marginTop: '10px', fontWeight: 600 } }, 'ขั้นต่อไป: ' + r.next.message + (r.next.dueDate ? ' (ภายใน ' + fmt.date(r.next.dueDate) + ')' : '')) : (lv === 'risk' || lv === 'suspected' || lv === 'urgent' ? h('p', { class: 'small muted' }, 'โปรดแจ้งเจ้าหน้าที่เพื่อพิจารณาขั้นตอนต่อไป') : null)),
         actions: [h('button', { class: 'cta', onclick: () => { sh.close(); go('#/follow'); } }, 'กลับไปรายการติดตาม')], onClose: () => go('#/follow')
       });
     } catch (e) { toast(e.message || 'บันทึกไม่สำเร็จ', 'error'); btn.disabled = false; }
