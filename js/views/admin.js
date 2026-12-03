@@ -31,17 +31,25 @@ export function adminDashView() {
   load(false); loadAreas().then(a => { areas = a; draw(); }).catch(() => {});
   return root;
 }
+/* ร้อยละติดตามแล้ว และกลุ่มรวมรายคน (ใช้ทั้งหน้า ภาพรวม / พื้นที่ / รายหมู่) */
+export const donePct = a => fmt.pct(a.followDone || 0, a.followTotal || 0);
+const grp = a => a.people || { normal: a.ht?.normal || 0, risk: a.ht?.risk || 0, suspected: a.ht?.suspected || 0, urgent: a.ht?.urgent || 0 };
+const grpLine = a => { const g = grp(a); return `ปกติ ${fmt.n(g.normal || 0)} · เสี่ยง ${fmt.n(g.risk || 0)} · สงสัย ${fmt.n((g.suspected || 0) + (g.urgent || 0))}`; };
+
 function build(d, areas, first, refresh) {
   const P = d.population || {};
   const kpi = (label, val, small, cls = '', ic = 'users', href) => {
     const b = h('b', {}, first ? '0' : fmt.n(val)); if (first) countUp(b, val, { decimals: String(val).includes('.') ? 1 : 0 });
     return h(href ? 'a' : 'div', { class: 'kpi rise ' + cls, href, style: { textDecoration: 'none', color: cls ? '#fff' : 'inherit' } }, h('span', {}, icon(ic), label), b, h('small', {}, small));
   };
-  const cov = h('b', {}, first ? '0%' : (P.coverage || 0) + '%'); if (first) countUp(cov, P.coverage || 0, { decimals: 1, suffix: '%' });
-  const covKpi = h('div', { class: 'kpi hl rise' }, h('span', {}, icon('chart'), 'ความครอบคลุม'), cov, h('small', {}, 'คัดกรองแล้วเทียบกับเป้าหมาย'));
+  const G = d.people || {}, F = d.followUp || {};
+  const fTotal = (F.open || 0) + (F.done || 0), fPct = fmt.pct(F.done || 0, fTotal);
+  const done = h('b', {}, first ? '0' : fmt.n(F.done || 0)); if (first) countUp(done, F.done || 0, {});
+  const doneKpi = h('a', { class: 'kpi hl rise', href: '#/admin/follow', style: { textDecoration: 'none', color: '#fff' } }, h('span', {}, icon('calendar'), 'ติดตามแล้ว'), done,
+    h('small', {}, `จาก ${fmt.n(fTotal)} งาน (${fPct}%) · ค้าง ${fmt.n(F.open || 0)}`));
 
   const areaRows = (d.areas || []).map(a => h('a', { class: 'area-row', href: '#/admin/area/' + encodeURIComponent(a.areaId) },
-    h('code', {}, a.areaId), h('div', { class: 'bar', role: 'img', 'aria-label': `${a.areaId} ${a.coverage}%` }, h('i', { 'data-w': a.coverage + '%' })), h('span', { class: 'v' }, `${fmt.n(a.screened)}/${fmt.n(a.target)} · ${a.coverage}%`)));
+    h('code', {}, a.areaId), h('div', { class: 'bar', role: 'img', 'aria-label': `${a.areaId} ติดตามแล้ว ${donePct(a)}%` }, h('i', { 'data-w': donePct(a) + '%' })), h('span', { class: 'v' }, `${grpLine(a)} · ติดตามแล้ว ${fmt.n(a.followDone || 0)}/${fmt.n(a.followTotal || 0)}`)));
 
   const mix = (title, parts) => {
     const tot = parts.reduce((n, x) => n + x[1], 0) || 1;
@@ -52,19 +60,19 @@ function build(d, areas, first, refresh) {
   const ht = d.ht || {}, dm = d.dm || {};
 
   return [
-    head('ภาพรวมการคัดกรอง', `ปี ${d.year} · ${CONFIG.HOSPITAL}`, h('button', { class: 'btn small', onclick: refresh }, icon('refresh'), d.cache?.hit ? 'ข้อมูลจากแคช · โหลดใหม่' : 'โหลดข้อมูลใหม่')),
-    h('div', { class: 'kpis' }, kpi('เป้าหมาย', P.target || 0, 'คนใน ' + (d.areas || []).length + ' พื้นที่', '', 'users'), kpi('คัดกรองแล้ว', P.screened || 0, 'คน', '', 'check'), kpi('ยังไม่คัดกรอง', P.unscreened || 0, 'คน', '', 'clock'), covKpi,
-      kpi('งานติดตามค้าง', d.followUp?.open || 0, 'ทุกพื้นที่', '', 'calendar', '#/admin/follow'), kpi('ส่งต่อที่เปิดอยู่', d.referral?.open || 0, 'ทุกพื้นที่', '', 'send', '#/admin/referrals')),
-    mapOf(d, areas) || h('section', { class: 'panel rise', style: { '--i': 1 } }, h('h3', {}, 'ความครอบคลุมรายพื้นที่'), h('p', { class: 'sub' }, 'คัดกรองแล้วเทียบกับเป้าหมาย กดดูรายละเอียดแต่ละหมู่'), areaRows.length ? areaRows : empty('ยังไม่มีข้อมูลพื้นที่')),
+    head('ภาพรวมกลุ่มเสี่ยง NCD', `ปีงบ ${d.year} · ${CONFIG.HOSPITAL}`, h('button', { class: 'btn small', onclick: refresh }, icon('refresh'), d.cache?.hit ? 'ข้อมูลจากแคช · โหลดใหม่' : 'โหลดข้อมูลใหม่')),
+    h('div', { class: 'kpis' }, kpi('คัดกรองแล้ว', P.screened || 0, 'คน · ' + (d.areas || []).length + ' หมู่', '', 'users'), kpi('ปกติ', G.normal || 0, 'คน', '', 'check'), kpi('เสี่ยง', G.risk || 0, 'คน · เป้าหมายหลัก', '', 'alert'),
+      kpi('สงสัยป่วย', (G.suspected || 0) + (G.urgent || 0), (G.urgent ? 'เร่งด่วน ' + fmt.n(G.urgent) + ' · ' : '') + 'ต้องยืนยันวินิจฉัย', '', 'alert'), doneKpi, kpi('ส่งต่อที่เปิดอยู่', d.referral?.open || 0, 'ทุกพื้นที่', '', 'send', '#/admin/referrals')),
+    mapOf(d, areas, 'กลุ่มเสี่ยงรายหมู่', 'กดที่หมู่เพื่อดูรายละเอียด · เปลี่ยนตัวชี้วัดได้') || h('section', { class: 'panel rise', style: { '--i': 1 } }, h('h3', {}, 'กลุ่มเสี่ยงรายหมู่'), h('p', { class: 'sub' }, 'จำนวนตามกลุ่ม และความคืบหน้าการติดตาม กดดูรายละเอียดแต่ละหมู่'), areaRows.length ? areaRows : empty('ยังไม่มีข้อมูลพื้นที่')),
     h('div', { class: 'grid2' },
-      h('section', { class: 'panel rise', style: { '--i': 2 } }, h('h3', {}, 'ผลคัดกรอง HT และ DM'), h('p', { class: 'sub' }, 'สัดส่วนจากผู้ที่คัดกรองแล้ว'),
+      h('section', { class: 'panel rise', style: { '--i': 2 } }, h('h3', {}, 'ผลคัดกรอง HT และ DM'), h('p', { class: 'sub' }, 'สัดส่วนจากผู้ที่คัดกรองแล้ว (ไม่นับผู้ป่วยเดิม)'),
         h('div', { class: 'mix' }, mix('ความดันโลหิต (HT)', [['ปกติ', ht.normal || 0, 'var(--ok)'], ['เสี่ยง', ht.risk || 0, 'var(--risk)'], ['สงสัย', ht.suspected || 0, 'var(--sus)'], ['เร่งด่วน', ht.urgent || 0, 'var(--urg)']]), mix('เบาหวาน (DM)', [['ปกติ', dm.normal || 0, 'var(--ok)'], ['เสี่ยง', dm.risk || 0, 'var(--risk)'], ['สงสัย', dm.suspected || 0, 'var(--sus)']]))),
       h('section', { class: 'panel rise', style: { '--i': 4 } }, h('h3', {}, 'ศูนย์จัดการงาน'), h('p', { class: 'sub' }, 'รายการที่ต้องดำเนินการ'),
         h('div', { class: 'need' },
           h('a', { class: 'row-card', href: '#/admin/follow' }, h('div', { class: 'av ht' }, icon('calendar')), h('div', { class: 'grow' }, h('b', {}, 'งานติดตามที่ค้าง'), h('small', {}, 'ตรวจรายการเกินกำหนดและใกล้ครบกำหนด')), h('span', { class: 'pill p-sus' }, fmt.n(d.followUp?.open || 0))),
           h('a', { class: 'row-card', href: '#/admin/referrals' }, h('div', { class: 'av ht' }, icon('send')), h('div', { class: 'grow' }, h('b', {}, 'การส่งต่อที่เปิดอยู่'), h('small', {}, 'อัปเดตสถานะและบันทึกผลประเมิน')), h('span', { class: 'pill ' + (d.referral?.open ? 'p-urg' : 'p-ok') }, fmt.n(d.referral?.open || 0))),
-          h('a', { class: 'row-card', href: '#/admin/areas' }, h('div', { class: 'av' }, icon('map')), h('div', { class: 'grow' }, h('b', {}, 'ดูรายพื้นที่'), h('small', {}, 'เปรียบเทียบความคืบหน้าแต่ละหมู่')), icon('chevron'))))),
-    h('section', { class: 'panel rise', style: { '--i': 3 } }, h('h3', {}, 'จำนวนผู้คัดกรองรายเดือน'), h('p', { class: 'sub' }, 'เรียงตามปีงบประมาณ ตุลาคมถึงกันยายน'), monthly(d.monthly || []))
+          h('a', { class: 'row-card', href: '#/admin/areas' }, h('div', { class: 'av' }, icon('map')), h('div', { class: 'grow' }, h('b', {}, 'ดูรายพื้นที่'), h('small', {}, 'เปรียบเทียบกลุ่มเสี่ยงและการติดตามแต่ละหมู่')), icon('chevron'))))),
+    h('section', { class: 'panel rise', style: { '--i': 3 } }, h('h3', {}, 'จำนวนผู้คัดกรองรายเดือน'), h('p', { class: 'sub' }, 'ตามวันที่คัดกรองในไฟล์นำเข้า · ตุลาคมถึงกันยายน'), monthly(d.monthly || []))
   ];
 }
 function monthly(calendar) {
@@ -92,9 +100,10 @@ export function adminAreasView() {
     root.replaceChildren(head('พื้นที่รับผิดชอบ', `${(d.areas || []).length} หมู่บ้าน · เรียงตามรหัสพื้นที่`),
       mapOf(d, areas, 'แผนที่หมู่บ้าน', 'กดที่หมู่เพื่อดูสรุป · ข้อมูลรายหมู่อยู่ด้านล่าง'),
       h('div', { class: 'area-grid' }, (d.areas || []).map((a, i) => h('a', { class: 'area-card rise', style: { '--i': i }, href: '#/admin/area/' + encodeURIComponent(a.areaId) },
-        h('div', { class: 'top' }, h('div', {}, h('b', {}, areaLabel(areas, a.areaId)), h('small', { class: 'muted', style: { display: 'block' } }, a.areaId)), h('span', { class: 'pct' }, a.coverage + '%')),
-        h('div', { class: 'bar' }, h('i', { 'data-w': a.coverage + '%' })),
-        h('div', { class: 'small muted', style: { display: 'flex', justifyContent: 'space-between' } }, h('span', {}, `คัดกรองแล้ว ${fmt.n(a.screened)} คน`), h('span', {}, `เป้าหมาย ${fmt.n(a.target)}`))))));
+        h('div', { class: 'top' }, h('div', {}, h('b', {}, areaLabel(areas, a.areaId)), h('small', { class: 'muted', style: { display: 'block' } }, a.areaId + ' · คัดกรอง ' + fmt.n(a.screened || 0) + ' คน')), h('span', { class: 'pct', style: { textAlign: 'right' } }, donePct(a) + '%', h('small', { style: { display: 'block', fontSize: '11px', fontWeight: 500, opacity: .75 } }, 'ติดตามแล้ว'))),
+        h('div', { class: 'small', style: { margin: '2px 0 6px' } }, grpLine(a)),
+        h('div', { class: 'bar', role: 'img', 'aria-label': `ติดตามแล้ว ${donePct(a)}%` }, h('i', { 'data-w': donePct(a) + '%' })),
+        h('div', { class: 'small muted', style: { display: 'flex', justifyContent: 'space-between' } }, h('span', {}, `ติดตามแล้ว ${fmt.n(a.followDone || 0)}/${fmt.n(a.followTotal || 0)} งาน`), h('span', { class: a.followLate ? 'bad' : '' }, a.followLate ? `เกินกำหนด ${fmt.n(a.followLate)}` : `ค้าง ${fmt.n(a.followOpen || 0)}`))))));
     grow(root);
   };
   loadDash(x => { d = x; draw(); }).catch(e => root.replaceChildren(errorBox(e.message)));
@@ -112,7 +121,7 @@ export function adminAreaView(ctx) {
     root.replaceChildren(
       head(areaLabel(areas, id), 'รหัสพื้นที่ ' + id),
       h('div', { class: 'grid2' },
-        h('section', { class: 'panel rise' }, h('div', { class: 'prog' }, ring(a.coverage), h('div', {}, h('h3', {}, 'ความคืบหน้า'), h('p', { class: 'big', style: { fontSize: '26px' } }, fmt.n(a.screened) + ' / ' + fmt.n(a.target)), h('p', { class: 'muted small' }, `ยังไม่คัดกรอง ${fmt.n(a.unscreened)} คน`)))),
+        h('section', { class: 'panel rise' }, h('div', { class: 'prog' }, ring(donePct(a)), h('div', {}, h('h3', {}, 'ติดตามแล้ว'), h('p', { class: 'big', style: { fontSize: '26px' } }, fmt.n(a.followDone || 0) + ' / ' + fmt.n(a.followTotal || 0) + ' งาน'), h('p', { class: 'small' }, grpLine(a)), h('p', { class: 'muted small' }, `คัดกรอง ${fmt.n(a.screened || 0)} คน · ค้าง ${fmt.n(a.followOpen || 0)} · เกินกำหนด ${fmt.n(a.followLate || 0)}`)))),
         h('section', { class: 'panel rise', style: { '--i': 1 } }, h('h3', {}, 'การส่งต่อของพื้นที่นี้'), h('p', { class: 'sub' }, 'กดรายการเพื่ออัปเดตสถานะ'), referralPanel({ areaId: id, canEdit: true }))),
       h('section', { class: 'panel rise', style: { '--i': 2 } }, h('h3', {}, 'งานติดตามของพื้นที่นี้'), h('p', { class: 'sub' }, 'เรียงตามความเร่งด่วน'), followPanel({ areaId: id, onOpen: followDetail })));
   };
