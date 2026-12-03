@@ -10,7 +10,7 @@ import { areaMap } from '../areamap.js';
 import { caseBoard } from './cases.js';
 
 const mapOf = (d, areas, title, sub) => areaMap({ areas: d.areas, labelOf: id => areaLabel(areas, id), title, sub });
-const loadDash = (onData, force = false) => cached('dash', () => api.dashboardSummary(), { onData, force, ttl: 60000 });
+const loadDash = (onData, force = false) => cached('dash', () => api.dashboardSummary(force ? { fresh: 1 } : {}), { onData, force, ttl: 60000 });   // กดโหลดใหม่ = ข้ามแคชฝั่งเซิร์ฟเวอร์ด้วย
 const FISCAL = [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8], MONTHS = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
 const grow = el => requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('[data-w]').forEach(x => (x.style.width = x.dataset.w))));
 const head = (title, sub, ...extra) => h('div', { class: 'ph' }, h('div', {}, h('h1', {}, title), sub ? h('p', {}, sub) : null), h('div', {}, extra));
