@@ -69,7 +69,7 @@ async function xlsx(rep, ctx) {
 /* ---------- หน้ารายงาน ---------- */
 export function adminReportView() {
   const root = h('div', { class: 'adm-page rpt' }, skel(2, 'tall'));
-  const st = { from: '', to: '', areas: [], vol: '', groups: [], disease: 'ANY', cid: true, quick: 'all' };
+  const st = { from: '', to: '', areas: [], vol: '', groups: [], disease: 'ANY', cid: false, quick: 'all' };
   let meta = null, rep = null, busy = false;
   const out = h('div', { class: 'rpt-out' });
 
@@ -84,8 +84,8 @@ export function adminReportView() {
   const volSel = h('select', { class: 'input', 'aria-label': 'เลือก อสม.', onchange: e => { st.vol = e.target.value; } });
   const grpWrap = h('div', { class: 'chips wrapchips', role: 'group', 'aria-label': 'กลุ่มผลคัดกรอง' }, GROUPS.map(([k, l]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: e => { const on = !st.groups.includes(k); st.groups = on ? st.groups.concat(k) : st.groups.filter(x => x !== k); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, l)));
   const diseaseSeg = seg([['ANY', 'HT หรือ DM'], ['HT', 'เฉพาะ HT'], ['DM', 'เฉพาะ DM']], st.disease, v => { st.disease = v; });
-  const cidBox = h('input', { type: 'checkbox', checked: true, id: 'cidbox', onchange: e => { st.cid = e.target.checked; cidNote.hidden = !st.cid; } });
-  const cidNote = h('p', { class: 'rpt-warn' }, icon('alert'), 'ไฟล์จะมีเลขบัตรประชาชน — เก็บรักษาและลบคอลัมน์นี้ก่อนส่งต่อให้ผู้อื่น');
+  const cidBox = h('input', { type: 'checkbox', checked: false, id: 'cidbox', onchange: e => { st.cid = e.target.checked; cidNote.hidden = !st.cid; } });
+  const cidNote = h('p', { class: 'rpt-warn', hidden: true }, icon('alert'), 'ไฟล์จะมีเลขบัตรประชาชน — เก็บรักษาและลบคอลัมน์นี้ก่อนส่งต่อให้ผู้อื่น');
   const goBtn = h('button', { class: 'btn', type: 'button', onclick: () => run() }, 'สร้างรายงาน');
 
   function drawAreas() {
